@@ -10,6 +10,7 @@ import {
 } from '@lordos/sdk';
 import { useEffect, useState } from 'react';
 import { emptyManual, actionsFor, setAction, addPartition, removeAdded, placeIn, rows as manualRows, review as manualReview } from './manualmodel.js';
+import { emptyMbrManual, mbrPartitions, setMbrRole, reviewMbrManual } from './mbrmanualmodel.js';
 import { compareNames } from '../../sdk/collate.js';
 
 export function Icon({ size: s }) {
@@ -32,7 +33,7 @@ export function Icon({ size: s }) {
 // Wizard state: it survives the UI remounting when the language changes.
 const wiz = createStore({
   step: 0, lang: '', region: '', zone: '', kb: null, disk: null, mode: 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, swap: 2048,
-  manual: emptyManual(), confirmManual: false,
+  manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual(),
   fullname: '', user: '', userEdited: false, host: '', hostEdited: false, pass: '', pass2: '',
   progress: null, log: [], error: null, done: false,
 });
@@ -179,7 +180,7 @@ function DiskStep() {
         setDisks(found);
         // a new look at the disk asks for a new confirmation: what was confirmed may have changed
         const now = wiz.get().disk && found.find((d) => d.name === wiz.get().disk.name);
-        if (wiz.get().disk) set({ disk: now && now.usable ? now : null, mode: now?.freeOk ? 'free' : 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, manual: emptyManual(), confirmManual: false });
+        if (wiz.get().disk) set({ disk: now && now.usable ? now : null, mode: now?.freeOk ? 'free' : 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual() });
       }, (e) => { setErr(e.message); setDisks([]); });
   };
   useEffect(load, []);
@@ -191,7 +192,7 @@ function DiskStep() {
       {disks === null && <Text style={{ fontSize: 12, color: t.textDim }}>{tr('installer.disk.loading')}</Text>}
       {disks && disks.length === 0 && !err && <Text style={{ fontSize: 13, color: t.text }}>{tr('installer.disk.none')}</Text>}
       {(disks || []).map((d) => (
-        <View key={d.name} onClick={() => d.usable && s.disk?.name !== d.name && set({ disk: d, mode: d.freeOk ? 'free' : 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, manual: emptyManual(), confirmManual: false })}
+        <View key={d.name} onClick={() => d.usable && s.disk?.name !== d.name && set({ disk: d, mode: d.freeOk ? 'free' : 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual() })}
           style={{ padding: 14, borderRadius: 10, gap: 4, opacity: d.usable ? 1 : 0.5,
             border: `2px solid ${s.disk?.name === d.name ? t.accent : t.separator}`, backgroundColor: t.hover }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -213,10 +214,12 @@ function DiskStep() {
         <Field label={tr('installer.disk.modeLabel')}>
           <Segmented value={s.mode} onChange={(mode) => set({ mode, confirmDisk: '', confirmBox: false, confirmFree: false, confirmManual: false })}
             options={[...(s.disk.freeOk ? [['free', tr('installer.disk.modeFree')]] : []), ...(s.disk.manualOk ? [['manual', tr('installer.disk.modeManual')]] : []),
+               ...(s.disk.mbrProbeOk === true ? [['manual-mbr', 'Manual MBR (Legacy BIOS)']] : []),
               ['erase', tr('installer.disk.modeErase')]]} />
         </Field>
       )}
       {s.disk && s.mode === 'manual' && <ManualPanel />}
+      {s.disk && s.mode === 'manual-mbr' && <MbrManualPanel /> }
       {s.disk && s.mode === 'free' && (
         <Card style={{ borderColor: t.accent }}>
           <Text style={{ fontSize: typeScale.body, fontWeight: 600, color: t.text }}>{tr('installer.disk.freeTitle', { disk: s.disk.path })}</Text>
@@ -252,6 +255,63 @@ function DiskStep() {
       )}
       <Button label={tr('installer.disk.reload')} onClick={load} style={{ alignSelf: 'flex-start' }} />
     </View>
+  );
+}
+
+
+function MbrManualPanel() {
+  const t = useTheme();
+  const s = useStore(wiz);
+  const disk = s.disk;
+  const selection = s.mbrManual || emptyMbrManual();
+  const parts = mbrPartitions(disk);
+  const review = reviewMbrManual(disk, selection);
+  const choices = (role) => [
+    ['0', role === 'rootPart' ? 'Select a root partition' : 'None'],
+    ...parts.filter((p) => role === 'swapPart' ? p.type === 0x82 : p.type === 0x83)
+      .map((p) => [String(p.num), `${p.name || `Partition ${p.num}`} · ${formatBytes(p.bytes)} · ${p.fs || 'unknown filesystem'}`]),
+  ];
+  const choose = (role, value) => set({
+    mbrManual: setMbrRole(selection, role, Number(value)),
+    confirmManual: false,
+  });
+  return (
+    <Card style={{ borderColor: '#ff9f0a', gap: 12 }}>
+      <Text style={{ fontSize: typeScale.body, fontWeight: 600, color: t.text }}>
+        Manual partition selection — Legacy BIOS / MBR
+      </Text>
+      <Text style={{ fontSize: 12, color: t.text, lineHeight: 1.45 }}>
+        Select existing Linux MBR partitions. Windows/NTFS partitions are not offered. This screen is currently a protected preview: installation and disk writes remain disabled until backend validation, backup and rollback are complete.
+      </Text>
+      {[
+        ['rootPart', 'System partition (/)'],
+        ['homePart', 'Home partition (/home), optional'],
+        ['swapPart', 'Swap partition, optional'],
+      ].map(([role, label]) => (
+        <Field key={role} label={label}>
+          <Pick items={choices(role)} value={String(selection[role] || 0)}
+            onPick={(value) => choose(role, value)} placeholder="Choose partition" height={110} />
+        </Field>
+      ))}
+      {!!selection.homePart && (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+          <Toggle on={selection.homeFormat} onChange={(homeFormat) =>
+            set({ mbrManual: { ...selection, homeFormat }, confirmManual: false })} />
+          <Text style={{ fontSize: 12, color: t.text }}>Format the selected /home partition (otherwise preserve it)</Text>
+        </View>
+      )}
+      {review.errors.map((error) => (
+        <Text key={error} style={{ fontSize: 12, color: '#ff9f0a' }}>{errorText(error)}</Text>
+      ))}
+      {!review.errors.length && (
+        <Text style={{ fontSize: 12, color: t.textDim }}>
+          Selection checks passed. Backend authorization is not available yet; Next remains disabled.
+        </Text>
+      )}
+      <Text style={{ fontSize: 12, color: '#ff9f0a', fontWeight: 600 }}>
+        PROTECTED: this selection cannot start installation or modify the disk.
+      </Text>
+    </Card>
   );
 }
 
@@ -528,6 +588,8 @@ function Install() {
 
 function startInstall() {
   const s = wiz.get();
+  // The MBR selector is intentionally UI-only until install.c has a complete authorized write path.
+  if (!FIRST_ACCOUNT && s.mode === 'manual-mbr') return;
   const p = plan(s);
   set({ step: STEPS.indexOf('install'), progress: null, log: [], error: null, done: false });
   const job = FIRST_ACCOUNT ? {
@@ -567,6 +629,7 @@ export default function Installer() {
   const canNext = {
     welcome: admin.available(), language: true, keyboard: true,
     disk: s.mode === 'free' ? !!s.disk?.freeOk && s.confirmFree
+      : s.mode === 'manual-mbr' ? false
       : s.mode === 'manual' ? !!s.disk?.manualOk && manualReady(s)
         : !!s.disk && s.confirmBox && s.confirmDisk === s.disk.name,
     user: !Object.values(e).some(Boolean), summary: true,
