@@ -50,6 +50,13 @@ jobs:
               after=$(find /usr/share/lordos -mindepth 1 -maxdepth 1 -printf '%f\\n' | sort)
               test "$before" = "$after"
               cp /usr/share/lordos/grub-mbr-write-set.txt /tmp/grub-mbr-write-set.good
+              rm /usr/share/lordos/grub-mbr-write-set.txt
+              if sh /workspace/tools/iso/check-grub-mbr-write-set.sh --verify; then
+                echo "missing GRUB provenance manifest was accepted" >&2
+                exit 1
+              fi
+              cp /tmp/grub-mbr-write-set.good /usr/share/lordos/grub-mbr-write-set.txt
+              sh /workspace/tools/iso/check-grub-mbr-write-set.sh --verify
               printf 'tampered=1\n' >> /usr/share/lordos/grub-mbr-write-set.txt
               if sh /workspace/tools/iso/check-grub-mbr-write-set.sh --verify; then
                 echo "tampered GRUB provenance manifest was accepted" >&2
