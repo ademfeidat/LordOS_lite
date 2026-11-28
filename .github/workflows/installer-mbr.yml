@@ -180,3 +180,5 @@ jobs:
         run: make -C server SESSIOND=0 build/install-plan-test
       - name: Run installer plan integration tests
         run: server/build/install-plan-test
+      - name: Compile production autoinstaller and install-run harness
+        run: make -C server SESSIOND=0 build/lord-autoinstall build/install-run-cli
