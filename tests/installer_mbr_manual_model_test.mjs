@@ -36,6 +36,12 @@ assert.ok(reviewMbrManual(disk, setMbrRole(s, 'rootPart', 2)).errors.includes('i
 assert.ok(reviewMbrManual(disk, setMbrRole(s, 'rootPart', 6)).errors.includes('install.manual.mbr.rootType'));
 assert.ok(reviewMbrManual(disk, setMbrRole(s, 'swapPart', 5)).errors.includes('install.manual.mbr.swapType'));
 assert.ok(reviewMbrManual(disk, { ...s, homeFormat: true }).fields.homeFormat);
+const formattedHome = { ...s, homeFormat: true };
+const clearedHome = setMbrRole(formattedHome, 'homePart', 0);
+assert.equal(clearedHome.homePart, 0);
+assert.equal(clearedHome.homeFormat, false); // clearing /home cannot retain a stale format choice
+const reselectedHome = setMbrRole(clearedHome, 'homePart', 5);
+assert.equal(reviewMbrManual(disk, reselectedHome).fields.homeFormat, false);
 assert.ok(reviewMbrManual({ ...disk, mbrProbeOk: false }, s).errors.includes('install.manual.mbr.unavailable'));
 assert.ok(reviewMbrManual({ ...disk, mbrLsec: 4096 }, s).errors.includes('install.manual.mbr.unavailable'));
 assert.ok(reviewMbrManual({ ...disk, mbrTag: '' }, s).errors.includes('install.manual.mbr.unavailable'));
