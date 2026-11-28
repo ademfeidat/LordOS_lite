@@ -4,6 +4,7 @@ on:
     branches: [compatibility/legacy-bios-mbr]
     paths:
       - "apps/installer/mbrmanualmodel.js"
+      - "apps/installer/index.jsx"
       - "tests/installer_mbr_manual_model_test.mjs"
       - "server/src/install/mbr.c"
       - "server/src/install/mbr.h"
@@ -54,6 +55,7 @@ on:
   pull_request:
     paths:
       - "apps/installer/mbrmanualmodel.js"
+      - "apps/installer/index.jsx"
       - "tests/installer_mbr_manual_model_test.mjs"
       - "server/Makefile"
       - "server/src/install/install.c"
