@@ -28,6 +28,9 @@ export function setMbrRole(selection, role, partNum) {
   if (!['rootPart', 'homePart', 'swapPart'].includes(role)) return selection;
   if (partNum !== 0 && !num(partNum)) return selection;
   const next = { ...selection, [role]: partNum };
+  // Clearing /home must also clear its format preference. Otherwise a later
+  // /home selection could silently inherit a stale destructive choice.
+  if (role === 'homePart' && partNum === 0) next.homeFormat = false;
   // One physical partition can have only one role.
   if (partNum) for (const key of ['rootPart', 'homePart', 'swapPart']) {
     if (key !== role && next[key] === partNum) next[key] = 0;
