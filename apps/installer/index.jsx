@@ -210,7 +210,7 @@ function DiskStep() {
       {s.disk && !s.disk.manualOk && s.disk.manualWhy && s.disk.ptable !== 'none' && (
         <Text style={{ fontSize: typeScale.caption, color: t.textDim, lineHeight: 1.35 }}>{tr('installer.manual.none', { why: errorText(s.disk.manualWhy) })}</Text>
       )}
-      {s.disk && (s.disk.freeOk || s.disk.manualOk) && (
+      {s.disk && (s.disk.freeOk || s.disk.manualOk || s.disk.mbrProbeOk === true) && (
         <Field label={tr('installer.disk.modeLabel')}>
           <Segmented value={s.mode} onChange={(mode) => set({ mode, confirmDisk: '', confirmBox: false, confirmFree: false, confirmManual: false })}
             options={[...(s.disk.freeOk ? [['free', tr('installer.disk.modeFree')]] : []), ...(s.disk.manualOk ? [['manual', tr('installer.disk.modeManual')]] : []),
