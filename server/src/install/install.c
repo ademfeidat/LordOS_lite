@@ -1030,6 +1030,14 @@ void install_act_run(const AdminReq *r, const char *arg, size_t len) {
     Plan pl;
     if (!is_live()) { admin_err("install.liveOnly", NULL); return; }
     if (parse_plan(arg, &pl)) { admin_err("install.badPlan", NULL); return; }
+    /* Fail closed before the legacy GPT installer dispatch.  manual-mbr has
+     * read-only preflight only; without this explicit gate an accidental
+     * validate() regression could route it through the default erase path. */
+    if (!strcmp(pl.mode, "manual-mbr")) {
+        explicit_bzero(&pl, sizeof pl);
+        admin_err("install.manual.mbr.notReady", NULL);
+        return;
+    }
     const char *why = validate(&pl);
     if (why) { explicit_bzero(&pl, sizeof pl); admin_err(why, NULL); return; }
     if (disk_busy(pl.disk)) { admin_err("install.diskBusy", "disk", pl.disk, NULL); explicit_bzero(&pl, sizeof pl); return; }
