@@ -223,7 +223,7 @@ static MjtJournalResult read_fd(int fd, MjtJournalRecord *out) {
     struct stat st;
     uint8_t b[MJTJ_RECORD_SIZE];
     if(fstat(fd,&st) || !S_ISREG(st.st_mode) || st.st_nlink!=1 ||
-       (st.st_mode&0777)!=0600 || st.st_size!=MJTJ_RECORD_SIZE) return MJTJ_CORRUPT;
+       st.st_uid!=geteuid() || (st.st_mode&0777)!=0600 || st.st_size!=MJTJ_RECORD_SIZE) return MJTJ_CORRUPT;
     if(lseek(fd,0,SEEK_SET)<0 || full_read(fd,b,sizeof b)) return MJTJ_IO;
     return decode(b,out)==0 ? MJTJ_OK : MJTJ_CORRUPT;
 }
@@ -276,7 +276,7 @@ static int lock_valid(int dir_fd,const MjtJournalLock *lock) {
 }
 MjtJournalResult mjtj_read_at(int dir_fd,const char *name,MjtJournalRecord *out) {
     struct stat ds;
-    if(dir_fd<0 || !valid_name(name) || !out || fstat(dir_fd,&ds) || !S_ISDIR(ds.st_mode))
+    if(dir_fd<0 || !valid_name(name) || !out || !trusted_journal_dir(dir_fd,&ds))
         return MJTJ_INVALID;
     int fd=openat(dir_fd,name,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
     if(fd<0) return errno==ENOENT ? MJTJ_MISSING : (errno==ELOOP ? MJTJ_CORRUPT : MJTJ_IO);
