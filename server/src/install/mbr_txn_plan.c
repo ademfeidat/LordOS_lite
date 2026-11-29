@@ -3,7 +3,7 @@
 #include <string.h>
 
 static int terminal(MjtState s) {
-    return s == MJT_COMMITTED || s == MJT_ABORTED || s == MJT_RESTORED;
+    return s == MJT_COMMITTED || s == MJT_ABORTED;
 }
 
 MjtResult mjt_init(MjtPlan *p, const MjtPolicy *policy) {
@@ -20,9 +20,11 @@ MjtResult mjt_init(MjtPlan *p, const MjtPolicy *policy) {
 static MjtResult reject(MjtResult r) { return r; }
 
 MjtResult mjt_apply(MjtPlan *p, MjtEvent ev) {
-    if (!p || ev < MJT_EV_PREFLIGHT_OK || ev > MJT_EV_RESTORE_VERIFIED)
+    if (!p || ev < MJT_EV_PREFLIGHT_OK || ev > MJT_EV_FILESYSTEMS_INSPECTED)
         return MJT_INVALID;
-    if (terminal(p->state)) return MJT_TERMINAL;
+    if (terminal(p->state) ||
+        (p->state == MJT_RESTORED && ev != MJT_EV_FILESYSTEMS_INSPECTED))
+        return MJT_TERMINAL;
     if (p->sequence == UINT64_MAX) return MJT_INVALID;
 
     switch (ev) {
@@ -129,7 +131,9 @@ MjtResult mjt_apply(MjtPlan *p, MjtEvent ev) {
     case MJT_EV_FAILURE:
         if (p->state < MJT_JOURNAL_DURABLE) {
             p->state = MJT_ABORTED;
-        } else if (p->grub_write_started || p->mount_mask) {
+        } else if (p->root_format_started || p->home_format_started ||
+                   p->swap_started || p->grub_write_started || p->mount_mask) {
+            /* mkfs/mkswap cannot be undone by restoring the GRUB write-set. */
             p->state = MJT_RECOVERY_REQUIRED;
         } else {
             p->state = MJT_ABORTED;
@@ -138,6 +142,7 @@ MjtResult mjt_apply(MjtPlan *p, MjtEvent ev) {
         break;
     case MJT_EV_CLEANUP_VERIFIED:
         if (p->state != MJT_RECOVERY_REQUIRED || p->grub_write_started ||
+            p->root_format_started || p->home_format_started || p->swap_started ||
             p->mount_mask != 0)
             return reject(MJT_ORDER);
         p->state = MJT_ABORTED;
@@ -147,6 +152,14 @@ MjtResult mjt_apply(MjtPlan *p, MjtEvent ev) {
             p->mount_mask != 0)
             return reject(MJT_ORDER);
         p->state = MJT_RESTORED;
+        break;
+    case MJT_EV_FILESYSTEMS_INSPECTED:
+        if (p->mount_mask != 0 ||
+            !((p->state == MJT_RECOVERY_REQUIRED && !p->grub_write_started) ||
+              (p->state == MJT_RESTORED && p->grub_write_started)) ||
+            !(p->root_format_started || p->home_format_started || p->swap_started))
+            return reject(MJT_ORDER);
+        p->state = MJT_ABORTED;
         break;
     default:
         return MJT_INVALID;
