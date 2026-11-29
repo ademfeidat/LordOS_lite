@@ -41,7 +41,8 @@ typedef enum {
     MJT_EV_COMMIT,
     MJT_EV_FAILURE,
     MJT_EV_CLEANUP_VERIFIED,
-    MJT_EV_RESTORE_VERIFIED
+    MJT_EV_RESTORE_VERIFIED,
+    MJT_EV_FILESYSTEMS_INSPECTED
 } MjtEvent;
 
 typedef enum {
@@ -97,7 +98,8 @@ MjtResult mjt_apply(MjtPlan *plan, MjtEvent event);
 
 /* Conservative boot-time classification of an interrupted transaction.
  * A journal that says GRUB writing began requires verified GRUB-range restore.
- * Any format-start marker requires filesystem inspection: mkfs is not reversible. */
+ * Any format-start marker requires filesystem inspection: mkfs is not reversible.
+ * The inspection acknowledgement is persisted before an aborted transaction is terminal. */
 MjtRecoveryAction mjt_recovery_action(const MjtPlan *plan);
 
 #endif
