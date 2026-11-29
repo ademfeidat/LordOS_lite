@@ -81,3 +81,17 @@ These are source and test changes only. They have **not** been compiled or execu
 The MBR dry-run mount-plan type was renamed from the generic `MpPlan` to `MbrMountPlan`. This removes a compile-time collision with the existing LordOS manual-partitioning `MpPlan` and restores the installer-plan integration test build.
 
 **CI evidence:** GitHub Actions run [46212320650](https://github.com/ademfeidat/LordOS_lite/actions/runs/46212320650) completed successfully on commit `631eee9d680bee1675f23a6a5f10375b99d27b6f` (2026-11-29). This includes the MBR parser, preflight, backup/restore, transaction planner, transaction journal, device-identity, and installer-plan integration test steps. It does not test a real disk write or establish production transaction-coordinator integration.
+
+
+## Durable event API (2026-11-29)
+
+Added `mjtj_apply_event_at()` as the safe primitive for coordinator transitions. It copies the journal record, applies exactly one state-machine event, persists the next sequence through `mjtj_write_at()`, and updates the caller's in-memory record only when the write returns `MJTJ_OK`. On `MJTJ_UNCERTAIN` or any other failure, the caller's state remains unchanged and the external operation must not run.
+
+The journal transition validator now includes the `MJT_EV_FILESYSTEMS_INSPECTED` event. Before this correction it stopped at `MJT_EV_RESTORE_VERIFIED`, which would have rejected the newly added recovery acknowledgement.
+
+Tests now exercise:
+- Normal event application through the durable helper.
+- Directory-fsync uncertainty: the caller's state does not advance.
+- A complete format-failure → filesystem-inspection recovery sequence persisted through the journal.
+
+**CI evidence:** GitHub Actions run [46212892177](https://github.com/ademfeidat/LordOS_lite/actions/runs/46212892177) completed successfully on `3457eaaa080770f6ae124cf93e99a6e3d70b9d2d`. Transaction planner and journal compile/run, device identity tests, and installer-plan integration tests all passed. This still does not mean a production coordinator exists or that disk mutation is enabled.
