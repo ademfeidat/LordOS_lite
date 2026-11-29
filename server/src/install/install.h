@@ -19,6 +19,7 @@ int  install_ssh_key_ok(const char *line);       /* one plain authorized_keys li
  * which needs the OVA's first boot. */
 #define INSTALL_ADMIN_ACTIONS \
     { "install-disks", install_act_disks, 0 }, \
+    { "install-mbr-preflight", install_act_mbr_preflight, A_FORK }, \
     { "install-run", install_act_run, A_FORK }, \
     { "install-account", install_act_account, A_FORK }, \
     { "install-reboot", install_act_reboot, 0 },
