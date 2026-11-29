@@ -236,7 +236,9 @@ static int trusted_journal_dir(int dir_fd,struct stat *out) {
 }
 MjtJournalResult mjtj_lock_at(int dir_fd,const char *name,MjtJournalLock *out) {
     struct stat ds,ls;
-    if(dir_fd<0 || !out || !valid_name(name) || !trusted_journal_dir(dir_fd,&ds))
+    if(dir_fd<0 || !out || !valid_name(name) ||
+       strnlen(name,MJTJ_NAME_MAX+1)>MJTJ_NAME_MAX ||
+       !trusted_journal_dir(dir_fd,&ds))
         return MJTJ_INVALID;
     out->fd=-1; out->dir_dev=0; out->dir_ino=0;
     out->lock_dev=0; out->lock_ino=0; out->lock_name[0]=0; out->held=0;
