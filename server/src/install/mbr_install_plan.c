@@ -82,6 +82,27 @@ const char *mbr_install_plan_build_fd(int fd, uint64_t disk_sectors,
     return NULL;
 }
 
+const char *mbr_install_plan_build_manifest_fd(
+                                      int fd,uint64_t disk_sectors,
+                                      unsigned logical_sector_size,
+                                      const char *expected_fingerprint,
+                                      int bios_booted,int disk_busy,
+                                      const MmPlan *selection,
+                                      const char *const fstype[DS_MAX_PARTITIONS + 1],
+                                      const char *preserved_home_uuid,
+                                      uint64_t grub_core_bytes,
+                                      const MgmManifest *manifest,
+                                      int replacement_confirmed,
+                                      MipPlan *out) {
+    if(!manifest || manifest->logical_sector_size!=logical_sector_size ||
+       !manifest->write_length_bytes || manifest->write_offset_bytes!=0)
+        return "install.manual.mbr.grubManifest";
+    return mbr_install_plan_build_fd(fd,disk_sectors,logical_sector_size,
+             expected_fingerprint,bios_booted,disk_busy,selection,fstype,
+             preserved_home_uuid,grub_core_bytes,manifest->write_length_bytes,
+             replacement_confirmed,out);
+}
+
 const char *mbr_install_plan_build_block_fd(
                                       int fd, const MbrDeviceIdentity *expected,
                                       const char *expected_fingerprint,
