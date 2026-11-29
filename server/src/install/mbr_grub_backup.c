@@ -161,6 +161,15 @@ static int access_mode_is(int fd, int mode) {
     int flags = fcntl(fd, F_GETFL);
     return flags >= 0 && (flags & O_ACCMODE) == mode;
 }
+
+/* Backups contain the exact pre-install boot sectors. Keep them in a private,
+ * installer-owned directory; accepting a writable shared directory would let
+ * another user replace the backup between verification and rollback. */
+static int trusted_backup_dir(int dir_fd) {
+    struct stat st;
+    return dir_fd >= 0 && !fstat(dir_fd, &st) && S_ISDIR(st.st_mode) &&
+           st.st_uid == geteuid() && (st.st_mode & 0022) == 0;
+}
 static void build_header(uint8_t h[MGB_BACKUP_HEADER_SIZE],
                          const DiskSnapshot *d, const MgbSpec *s,
                          uint64_t dev, uint64_t ino, uint64_t rdev,
@@ -199,8 +208,8 @@ static int verify_fd(int backup_fd, int disk_fd, const DiskSnapshot *d,
     uint32_t id_kind;
     struct stat st;
     if (!spec_valid(d, s, &data_size) || disk_identity(disk_fd, &dev, &ino, &rdev, &id_kind) ||
-        fstat(backup_fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 ||
-        st.st_size < MGB_BACKUP_HEADER_SIZE ||
+        fstat(backup_fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 || st.st_uid != geteuid() ||
+        (st.st_mode & 0777) != 0600 || st.st_size < MGB_BACKUP_HEADER_SIZE ||
         (uint64_t)st.st_size != MGB_BACKUP_HEADER_SIZE + data_size)
         return MGB_BAD_BACKUP;
     if (full_pread(backup_fd, header, MGB_BACKUP_HEADER_SIZE, 0)) return MGB_IO;
@@ -221,7 +230,7 @@ static int verify_fd(int backup_fd, int disk_fd, const DiskSnapshot *d,
     return memcmp(expected, actual, 32) ? MGB_INTEGRITY : MGB_OK;
 }
 static MgbResult open_backup(int dir_fd, const char *name, int *fd_out) {
-    if (!valid_name(name) || dir_fd < 0 || !fd_out) return MGB_BAD_INPUT;
+    if (!valid_name(name) || !trusted_backup_dir(dir_fd) || !fd_out) return MGB_BAD_INPUT;
     int fd = openat(dir_fd, name, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return errno == ELOOP ? MGB_BAD_BACKUP : MGB_IO;
     *fd_out = fd; return MGB_OK;
@@ -232,7 +241,7 @@ MgbResult mgb_backup_fd(int disk_fd, int dir_fd, const char *name,
     uint64_t data_size, dev, ino, rdev; uint32_t id_kind;
     if (!access_mode_is(disk_fd, O_RDONLY) || !spec_valid(d, s, &data_size) ||
         disk_identity(disk_fd, &dev, &ino, &rdev, &id_kind) ||
-        !valid_name(name) || dir_fd < 0)
+        !valid_name(name) || !trusted_backup_dir(dir_fd))
         return MGB_BAD_INPUT;
     uint8_t header[MGB_BACKUP_HEADER_SIZE], buf[65536];
     build_header(header, d, s, dev, ino, rdev, id_kind, data_size);
@@ -319,7 +328,7 @@ MgbResult mgb_restore_fd(int disk_fd, int dir_fd, const char *name,
 }
 
 MgbResult mgb_backup_digest_at(int dir_fd,const char *name,char out_hex[65]) {
-    if(dir_fd<0 || !valid_name(name) || !out_hex) return MGB_BAD_INPUT;
+    if(!trusted_backup_dir(dir_fd) || !valid_name(name) || !out_hex) return MGB_BAD_INPUT;
     int fd=openat(dir_fd,name,O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
     if(fd<0) return errno==ELOOP ? MGB_BAD_BACKUP : MGB_IO;
     struct stat before,after;
