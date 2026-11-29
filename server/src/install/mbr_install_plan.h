@@ -10,7 +10,7 @@
 
 typedef struct {
     DiskSnapshot disk;
-    MpPlan mounts;
+    MbrMountPlan mounts;
     MggGuardPlan grub;
     int writes_authorized; /* invariant: always zero */
 } MipPlan;
