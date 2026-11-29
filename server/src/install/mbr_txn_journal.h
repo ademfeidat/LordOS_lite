@@ -33,6 +33,8 @@ typedef struct {
     int fd;
     uint64_t dir_dev;
     uint64_t dir_ino;
+    uint64_t lock_dev;
+    uint64_t lock_ino;
     uint8_t held;
 } MjtJournalLock;
 
