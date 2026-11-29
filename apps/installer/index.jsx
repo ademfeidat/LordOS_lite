@@ -33,7 +33,7 @@ export function Icon({ size: s }) {
 // Wizard state: it survives the UI remounting when the language changes.
 const wiz = createStore({
   step: 0, lang: '', region: '', zone: '', kb: null, disk: null, mode: 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, swap: 2048,
-  manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual(),
+  manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual(), confirmMbrReplace: false, mbrPreflight: null, mbrPreflightBusy: false,
   fullname: '', user: '', userEdited: false, host: '', hostEdited: false, pass: '', pass2: '',
   progress: null, log: [], error: null, done: false,
 });
@@ -180,7 +180,7 @@ function DiskStep() {
         setDisks(found);
         // a new look at the disk asks for a new confirmation: what was confirmed may have changed
         const now = wiz.get().disk && found.find((d) => d.name === wiz.get().disk.name);
-        if (wiz.get().disk) set({ disk: now && now.usable ? now : null, mode: now?.freeOk ? 'free' : 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual() });
+        if (wiz.get().disk) set({ disk: now && now.usable ? now : null, mode: now?.freeOk ? 'free' : 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual(), confirmMbrReplace: false, mbrPreflight: null, mbrPreflightBusy: false });
       }, (e) => { setErr(e.message); setDisks([]); });
   };
   useEffect(load, []);
@@ -273,7 +273,7 @@ function MbrManualPanel() {
   ];
   const choose = (role, value) => set({
     mbrManual: setMbrRole(selection, role, Number(value)),
-    confirmManual: false,
+    confirmManual: false, mbrPreflight: null,
   });
   return (
     <Card style={{ borderColor: '#ff9f0a', gap: 12 }}>
@@ -303,13 +303,23 @@ function MbrManualPanel() {
       {review.errors.map((error) => (
         <Text key={error} style={{ fontSize: 12, color: '#ff9f0a' }}>{errorText(error)}</Text>
       ))}
-      {!review.errors.length && (
-        <Text style={{ fontSize: 12, color: t.textDim }}>
-          Selection checks passed. Backend authorization is not available yet; Next remains disabled.
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        <Toggle on={!!s.confirmMbrReplace} onChange={(confirmMbrReplace) =>
+          set({ confirmMbrReplace, mbrPreflight: null })} />
+        <Text style={{ fontSize: 12, color: t.text }}>
+          I understand BIOS GRUB may replace the existing boot manager in the disk's MBR.
+        </Text>
+      </View>
+      <Button label={s.mbrPreflightBusy ? 'Checking disk…' : 'Run read-only MBR preflight'}
+        disabled={!!review.errors.length || !s.confirmMbrReplace || s.mbrPreflightBusy}
+        onClick={runMbrPreflight} />
+      {s.mbrPreflight && (
+        <Text style={{ fontSize: 12, color: '#30d158' }}>
+          Read-only preflight passed. {s.mbrPreflight.mountActions?.length || 0} mount actions planned; GRUB backup span: {s.mbrPreflight.grub?.backupSectors || 0} sectors.
         </Text>
       )}
       <Text style={{ fontSize: 12, color: '#ff9f0a', fontWeight: 600 }}>
-        PROTECTED: this selection cannot start installation or modify the disk.
+        PROTECTED: preflight only. Formatting, mounting, GRUB installation and disk writes remain disabled.
       </Text>
     </Card>
   );
@@ -584,6 +594,28 @@ function Install() {
       {s.done && <Text style={{ fontSize: 12, color: t.text, maxWidth: 480, textAlign: 'center' }}>{tr(FIRST_ACCOUNT ? 'installer.account.doneText' : 'installer.done.usb')}</Text>}
     </View>
   );
+}
+
+
+function runMbrPreflight() {
+  const s = wiz.get();
+  const review = reviewMbrManual(s.disk, s.mbrManual);
+  if (review.errors.length || !s.confirmMbrReplace || s.mbrPreflightBusy) return;
+  const job = {
+    mode: 'manual-mbr', disk: s.disk.name, mbrTag: s.disk.mbrTag,
+    rootPart: s.mbrManual.rootPart, homePart: s.mbrManual.homePart || 0,
+    swapPart: s.mbrManual.swapPart || 0, rootFormat: true,
+    homeFormat: !!s.mbrManual.homeFormat, swap: 0,
+    mbrReplaceConfirmed: true,
+  };
+  set({ mbrPreflightBusy: true, mbrPreflight: null });
+  admin.run('install-mbr-preflight', JSON.stringify(job), (line) => {
+    if (line && line[0] === '{') {
+      try { set({ mbrPreflight: JSON.parse(line) }); } catch (_) {}
+    }
+  }).catch((e) => {
+    set({ error: e.message, mbrPreflight: null });
+  }).finally(() => set({ mbrPreflightBusy: false }));
 }
 
 function startInstall() {
