@@ -22,7 +22,7 @@ static int uuid_valid(const char *s) {
     return 1;
 }
 
-static int add_action(MpPlan *p, MpActionKind kind, unsigned part,
+static int add_action(MbrMountPlan *p, MpActionKind kind, unsigned part,
                       unsigned size, const char *target, const char *fs) {
     if (p->action_count >= MP_MAX_ACTIONS ||
         strlen(target) >= sizeof p->actions[0].target ||
@@ -33,7 +33,7 @@ static int add_action(MpPlan *p, MpActionKind kind, unsigned part,
     return 0;
 }
 
-static int add_fstab(MpPlan *p, const char *line) {
+static int add_fstab(MbrMountPlan *p, const char *line) {
     if (p->fstab_count >= 4 || strlen(line) >= MP_FSTAB_MAX) return -1;
     strcpy(p->fstab[p->fstab_count++], line);
     return 0;
@@ -41,7 +41,7 @@ static int add_fstab(MpPlan *p, const char *line) {
 
 int mp_build(const DiskSnapshot *d, const MmPlan *s,
              int bios_booted, int disk_busy,
-             const char *home_fs, const char *home_uuid, MpPlan *out) {
+             const char *home_fs, const char *home_uuid, MbrMountPlan *out) {
     if (!d || !s || !out || s->root_part > DS_MAX_PARTITIONS ||
         s->home_part > DS_MAX_PARTITIONS || s->swap_part > DS_MAX_PARTITIONS)
         return -1;
@@ -61,7 +61,7 @@ int mp_build(const DiskSnapshot *d, const MmPlan *s,
     const DsPartition *swap = s->swap_part ? part_find(d, s->swap_part) : NULL;
     if (home && !s->home_format && !uuid_valid(home_uuid)) return -1;
 
-    MpPlan p;
+    MbrMountPlan p;
     memset(&p, 0, sizeof p);
     if (add_action(&p, MP_FORMAT_ROOT_EXT4, s->root_part, 0, "/", "ext4") ||
         add_action(&p, MP_MOUNT_ROOT, s->root_part, 0, "/", "ext4") ||
