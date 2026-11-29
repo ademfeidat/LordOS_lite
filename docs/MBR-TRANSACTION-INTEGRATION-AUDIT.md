@@ -63,3 +63,16 @@ Use regular-file disk images and temporary private directories only. Add coordin
 - mount cleanup failures and duplicate/replayed install requests.
 
 Only after these tests pass, CI is green on the exact commit, and a disposable VM boot test proves Legacy BIOS/MBR boot and Windows partition preservation may the write path be considered for review. No release ISO should be advertised as having manual MBR installation until that evidence exists.
+
+
+## Follow-up hardening (2026-11-29)
+
+The journal lock now records the lock filename as well as the opened file's device/inode. Before every journal update it verifies, with `fstatat(..., AT_SYMLINK_NOFOLLOW)`, that the directory entry still names the exact locked inode. Lock names are length-bounded before being copied into the lock handle. Tests cover descriptor substitution, pathname unlink/replacement, and overlong lock names.
+
+The transaction planner was also tightened at failure boundaries:
+
+- A failure after root, home, or swap formatting has begun remains `MJT_RECOVERY_REQUIRED`; it is no longer mislabeled as a terminal abort.
+- After a GRUB restore is verified, the planner requires an explicit `MJT_EV_FILESYSTEMS_INSPECTED` acknowledgement before the transaction can become terminal, because restoring GRUB does not undo `mkfs`/`mkswap`.
+- A fully verified GRUB write with all mounts removed is classified as commit-ready, not as a partial GRUB write requiring rollback.
+
+These are source and test changes only. They have **not** been compiled or executed in this environment, and they do not constitute the privileged transaction coordinator. The production manual-MBR write path remains disabled.
