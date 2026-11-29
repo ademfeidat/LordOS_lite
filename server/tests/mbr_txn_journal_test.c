@@ -136,9 +136,8 @@ int main(void) {
     CHECK(mjtj_write_at(dfd,&lock,"invalid-grub.txn",&bad_target,0)==MJTJ_INVALID);
     CHECK(mjtj_write_at(dfd,&lock,"install.txn",&r,0)==MJTJ_EXISTS);
 
-    CHECK(mjt_apply(&r.plan,MJT_EV_ROOT_FORMAT_BEGIN)==MJT_OK);
-    CHECK(r.plan.sequence==4);
-    CHECK(mjtj_write_at(dfd,&lock,"install.txn",&r,3)==MJTJ_OK);
+    CHECK(mjtj_apply_event_at(dfd,&lock,"install.txn",&r,MJT_EV_ROOT_FORMAT_BEGIN)==MJTJ_OK);
+    CHECK(r.plan.sequence==4 && r.plan.root_format_started);
     CHECK(mjtj_read_at(dfd,"install.txn",&got)==MJTJ_OK);
     CHECK(got.plan.sequence==4 && got.plan.root_format_started);
 
@@ -193,6 +192,31 @@ int main(void) {
     CHECK(mjtj_write_at(dfd,&lock,"file-sync.txn",&r,0)==MJTJ_IO);
     fail_fsync_at=0;
     CHECK(faccessat(dfd,"file-sync.txn",F_OK,0)!=0);
+
+    /* The event helper must not advance caller state when directory durability
+     * is uncertain; callers therefore cannot mistake this for permission to run mkfs. */
+    fill_record(&r);
+    CHECK(mjtj_write_at(dfd,&lock,"event-uncertain.txn",&r,0)==MJTJ_OK);
+    MjtJournalRecord before_event=r;
+    fsync_calls=0; fail_fsync_at=2;
+    CHECK(mjtj_apply_event_at(dfd,&lock,"event-uncertain.txn",&r,MJT_EV_ROOT_FORMAT_BEGIN)==MJTJ_UNCERTAIN);
+    fail_fsync_at=0;
+    CHECK(r.plan.sequence==before_event.plan.sequence &&
+          r.plan.state==before_event.plan.state && !r.plan.root_format_started);
+    CHECK(mjtj_read_at(dfd,"event-uncertain.txn",&got)==MJTJ_OK);
+    CHECK(got.plan.sequence==4 && got.plan.root_format_started);
+    unlinkat(dfd,"event-uncertain.txn",0);
+
+    /* Persisting the recovery acknowledgement must be accepted by the journal's
+     * transition validator, including the newest event enum value. */
+    fill_record(&r);
+    CHECK(mjtj_write_at(dfd,&lock,"recovery-event.txn",&r,0)==MJTJ_OK);
+    CHECK(mjtj_apply_event_at(dfd,&lock,"recovery-event.txn",&r,MJT_EV_ROOT_FORMAT_BEGIN)==MJTJ_OK);
+    CHECK(mjtj_apply_event_at(dfd,&lock,"recovery-event.txn",&r,MJT_EV_FAILURE)==MJTJ_OK);
+    CHECK(mjtj_apply_event_at(dfd,&lock,"recovery-event.txn",&r,MJT_EV_FILESYSTEMS_INSPECTED)==MJTJ_OK);
+    CHECK(r.plan.state==MJT_ABORTED);
+    CHECK(mjtj_read_at(dfd,"recovery-event.txn",&got)==MJTJ_OK && got.plan.state==MJT_ABORTED);
+    unlinkat(dfd,"recovery-event.txn",0);
 
     /* Failure syncing the containing directory is explicitly uncertain. The
      * operation being journaled must not run, even if the file is readable. */
