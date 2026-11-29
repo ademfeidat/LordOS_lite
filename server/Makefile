@@ -1243,9 +1243,3 @@ build/mbr-grub-manifest-test: tests/mbr_grub_manifest_test.c src/install/mbr_gru
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Werror -std=c11 -D_FILE_OFFSET_BITS=64 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -o $@ tests/mbr_grub_manifest_test.c src/install/mbr_grub_manifest.c src/pkg/crypto.c
 	./$@ || { rm -f $@; exit 1; }
 
-# Strict BIOS GRUB provenance manifest parser. Tests parse synthetic manifest files only.
-test: build/mbr-grub-manifest-test
-build/mbr-grub-manifest-test: tests/mbr_grub_manifest_test.c src/install/mbr_grub_manifest.c src/install/mbr_grub_manifest.h src/pkg/crypto.c src/pkg/crypto.h
-	@mkdir -p build
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(WARN) -Werror -std=c11 -D_FILE_OFFSET_BITS=64 -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer -o $@ tests/mbr_grub_manifest_test.c src/install/mbr_grub_manifest.c src/pkg/crypto.c
-	./$@ || { rm -f $@; exit 1; }
