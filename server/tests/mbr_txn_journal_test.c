@@ -54,7 +54,7 @@ int main(void) {
     int insecure_fd=open(insecure_path,O_RDONLY|O_DIRECTORY|O_CLOEXEC);
     CHECK(insecure_fd>=0);
     if(insecure_fd>=0) {
-        MjtJournalLock rejected={-1,0,0,0,0,0};
+        MjtJournalLock rejected={-1,0,0,0,0,"",0};
         CHECK(mjtj_lock_at(insecure_fd,"should-not-lock",&rejected)==MJTJ_INVALID);
         close(insecure_fd);
     }
@@ -75,7 +75,7 @@ int main(void) {
     }
     CHECK(rmdir(insecure_path)==0);
 
-    MjtJournalLock lock={-1,0,0,0,0,0}, contender={-1,0,0,0,0,0};
+    MjtJournalLock lock={-1,0,0,0,0,"",0}, contender={-1,0,0,0,0,"",0};
     CHECK(mjtj_lock_at(dfd,"install.txn.lock",&lock)==MJTJ_OK);
     CHECK(mjtj_lock_at(dfd,"install.txn.lock",&contender)==MJTJ_BUSY);
     /* A lock handle must remain bound to the exact inode originally locked.
@@ -90,6 +90,20 @@ int main(void) {
         CHECK(mjtj_write_at(dfd,&lock,"must-not-write.txn",&rejected_record,0)==MJTJ_INVALID);
         mjtj_unlock(&lock);
         CHECK(unlinkat(dfd,"replacement.lock",0)==0);
+        CHECK(mjtj_lock_at(dfd,"install.txn.lock",&lock)==MJTJ_OK);
+    }
+    /* The pathname must still resolve to the exact inode whose flock is held.
+     * Replacing the lock directory entry must invalidate the old handle. */
+    CHECK(unlinkat(dfd,"install.txn.lock",0)==0);
+    int path_replacement=openat(dfd,"install.txn.lock",O_RDWR|O_CREAT|O_EXCL|O_CLOEXEC,0600);
+    CHECK(path_replacement>=0);
+    if(path_replacement>=0) {
+        MjtJournalRecord rejected_record;
+        fill_record(&rejected_record);
+        CHECK(mjtj_write_at(dfd,&lock,"replaced-lock.txn",&rejected_record,0)==MJTJ_INVALID);
+        close(path_replacement);
+        CHECK(unlinkat(dfd,"install.txn.lock",0)==0);
+        mjtj_unlock(&lock);
         CHECK(mjtj_lock_at(dfd,"install.txn.lock",&lock)==MJTJ_OK);
     }
     MjtJournalRecord r, got;
