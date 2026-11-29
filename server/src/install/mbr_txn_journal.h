@@ -75,4 +75,12 @@ MjtJournalResult mjtj_write_at(int dir_fd, const MjtJournalLock *lock,
                                const char *name, const MjtJournalRecord *record,
                                uint64_t expected_sequence);
 
+/* Apply exactly one state-machine event and durably persist its next record.
+ * The caller's record is updated only after MJTJ_OK. On MJTJ_UNCERTAIN or any
+ * other error it remains unchanged, and the caller MUST NOT run the external
+ * operation associated with the event. */
+MjtJournalResult mjtj_apply_event_at(int dir_fd, const MjtJournalLock *lock,
+                                    const char *name, MjtJournalRecord *record,
+                                    MjtEvent event);
+
 #endif
