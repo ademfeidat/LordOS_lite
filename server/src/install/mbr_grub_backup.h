@@ -37,10 +37,12 @@ typedef enum {
     MGB_INTEGRITY = -7
 } MgbResult;
 
-/* dir_fd must refer to a trusted directory on the installed root filesystem.
- * Backup creation reads disk_fd only; it creates name with O_EXCL|O_NOFOLLOW,
- * mode 0600, fsyncs the file and directory, then verifies the backup by reading
- * it back. disk_fd may be a regular file only for tests; production callers must
+/* dir_fd must refer to an installer-owned directory on the installed root
+ * filesystem that is not group/world writable. Backup creation reads disk_fd
+ * only; it creates name with O_EXCL|O_NOFOLLOW, mode 0600, fsyncs the file and
+ * directory, then verifies the backup by reading it back. Verification and
+ * restore reject files not owned by the effective installer user or not mode
+ * 0600. disk_fd may be a regular file only for tests; production callers must
  * independently require a block device and a fresh read-only MBR preflight. */
 MgbResult mgb_backup_fd(int disk_fd, int dir_fd, const char *name,
                         const DiskSnapshot *snapshot, const MgbSpec *spec);
