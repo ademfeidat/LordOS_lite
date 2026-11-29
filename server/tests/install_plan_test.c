@@ -115,7 +115,9 @@ int main(void) {
     T(parse_plan("{\"mode\":\"manual-mbr\",\"rootFormat\":null}", &p) == 0 && !p.root_format_seen);
     T(parse_plan("{\"mode\":\"manual-mbr\",\"rootFormat\":false}", &p) == 0 && p.root_format_seen && !p.root_format);
     T(parse_plan("{\"mode\":\"manual-mbr\",\"rootFormat\":\"true\"}", &p) == 0 && !p.root_format_seen);
-    T(!strcmp(validate(&p), "install.manual.mbr.notReady")); /* parser support must not enable disk writes */
+    T(parse_plan("{\"mode\":\"manual-mbr\",\"mbrReplaceConfirmed\":true}", &p) == 0 && p.mbr_replace_confirmed);
+    T(parse_plan("{\"mode\":\"manual-mbr\",\"mbrReplaceConfirmed\":false}", &p) == 0 && !p.mbr_replace_confirmed);
+    T(!strcmp(validate(&p), "install.manual.mbr.notReady")); /* install-run remains write-disabled */
 
     /* regions (#53): SUPPORTED lists some UTF-8 regions without the codeset ("en_IN UTF-8"); the
      * wizard always sends it, before any modifier (sdk/localename.js localeOf) */
