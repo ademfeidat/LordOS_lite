@@ -76,6 +76,9 @@ int main(void) {
     CHECK(rmdir(insecure_path)==0);
 
     MjtJournalLock lock={-1,0,0,0,0,"",0}, contender={-1,0,0,0,0,"",0};
+    char overlong_lock_name[80]; memset(overlong_lock_name,'x',sizeof overlong_lock_name);
+    overlong_lock_name[sizeof overlong_lock_name-1]=0;
+    CHECK(mjtj_lock_at(dfd,overlong_lock_name,&contender)==MJTJ_INVALID);
     CHECK(mjtj_lock_at(dfd,"install.txn.lock",&lock)==MJTJ_OK);
     CHECK(mjtj_lock_at(dfd,"install.txn.lock",&contender)==MJTJ_BUSY);
     /* A lock handle must remain bound to the exact inode originally locked.
