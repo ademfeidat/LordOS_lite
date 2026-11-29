@@ -156,7 +156,7 @@ int main(void) {
     CHECK(strlen(backup_digest)==64);
     CHECK(mgb_verify_backup_fd(disk_ro, dir_fd, "grub.backup", &snapshot, &spec) == MGB_OK);
     /* Verification and restore must reject backups exposed to other users. */
-    CHECK(chmodat(dir_fd, "grub.backup", 0644, 0) == 0);
+    CHECK(fchmodat(dir_fd, "grub.backup", 0644, 0) == 0);
     CHECK(mgb_verify_backup_fd(disk_ro, dir_fd, "grub.backup", &snapshot, &spec) == MGB_BAD_BACKUP);
     CHECK(mgb_restore_fd(disk_rw, dir_fd, "grub.backup", &snapshot, &spec) == MGB_BAD_BACKUP);
     CHECK(fchmodat(dir_fd, "grub.backup", 0600, 0) == 0);
