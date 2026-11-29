@@ -155,6 +155,17 @@ int main(void) {
     CHECK(mgb_backup_digest_at(dir_fd,"grub.backup",backup_digest)==MGB_OK);
     CHECK(strlen(backup_digest)==64);
     CHECK(mgb_verify_backup_fd(disk_ro, dir_fd, "grub.backup", &snapshot, &spec) == MGB_OK);
+    /* Verification and restore must reject backups exposed to other users. */
+    CHECK(chmodat(dir_fd, "grub.backup", 0644, 0) == 0);
+    CHECK(mgb_verify_backup_fd(disk_ro, dir_fd, "grub.backup", &snapshot, &spec) == MGB_BAD_BACKUP);
+    CHECK(mgb_restore_fd(disk_rw, dir_fd, "grub.backup", &snapshot, &spec) == MGB_BAD_BACKUP);
+    CHECK(fchmodat(dir_fd, "grub.backup", 0600, 0) == 0);
+    CHECK(mgb_verify_backup_fd(disk_ro, dir_fd, "grub.backup", &snapshot, &spec) == MGB_OK);
+    /* Shared/group-writable backup directories are rejected before file access. */
+    CHECK(fchmod(dir_fd, 0777) == 0);
+    CHECK(mgb_verify_backup_fd(disk_ro, dir_fd, "grub.backup", &snapshot, &spec) == MGB_BAD_INPUT);
+    CHECK(mgb_backup_fd(disk_ro, dir_fd, "unsafe.backup", &snapshot, &spec) == MGB_BAD_INPUT);
+    CHECK(fchmod(dir_fd, 0700) == 0);
     CHECK(range_is(disk_rw, 0xA5, TEST_RANGE_BYTES));
     struct stat backup_st;
     CHECK(fstatat(dir_fd, "grub.backup", &backup_st, AT_SYMLINK_NOFOLLOW) == 0);
