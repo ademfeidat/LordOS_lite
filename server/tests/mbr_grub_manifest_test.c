@@ -1,4 +1,6 @@
+#ifndef _GNU_SOURCE
 #define _GNU_SOURCE
+#endif
 #include "install/mbr_grub_manifest.h"
 #include <fcntl.h>
 #include <stdio.h>
