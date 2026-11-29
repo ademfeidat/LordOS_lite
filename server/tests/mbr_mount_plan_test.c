@@ -14,7 +14,7 @@ int main(void) {
     d.partitions[1]=(DsPartition){.number=2,.first_lba=20973568,.last_lba=41945087,.type_code=0x83};
     d.partitions[2]=(DsPartition){.number=3,.first_lba=41945088,.last_lba=42469375,.type_code=0x82};
     MmPlan s={.root_part=1,.home_part=2,.swap_part=3,.root_format=1,.home_format=0};
-    MpPlan p;
+    MbrMountPlan p;
     const char *uuid="01234567-89ab-cdef-0123-456789abcdef";
     T(mp_build(&d,&s,1,0,"ext4",uuid,&p)==0);
     T(p.action_count==4 && p.actions[0].kind==MP_FORMAT_ROOT_EXT4);
