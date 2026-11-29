@@ -42,6 +42,14 @@ assert.equal(clearedHome.homePart, 0);
 assert.equal(clearedHome.homeFormat, false); // clearing /home cannot retain a stale format choice
 const reselectedHome = setMbrRole(clearedHome, 'homePart', 5);
 assert.equal(reviewMbrManual(disk, reselectedHome).fields.homeFormat, false);
+const rootOnly = reviewMbrManual(disk, setMbrRole(emptyMbrManual(), 'rootPart', 1));
+assert.deepEqual(rootOnly.errors, []); // /home and swap are genuinely optional
+assert.deepEqual(rootOnly.fields, {
+  mode: 'manual-mbr', mbrTag: 'mbr-tag-abc', rootPart: 1, homePart: 0,
+  swapPart: 0, rootFormat: true, homeFormat: false,
+});
+const homeWithoutSwap = setMbrRole(setMbrRole(emptyMbrManual(), 'rootPart', 1), 'homePart', 5);
+assert.deepEqual(reviewMbrManual(disk, homeWithoutSwap).errors, []); // swap is optional
 assert.ok(reviewMbrManual({ ...disk, mbrProbeOk: false }, s).errors.includes('install.manual.mbr.unavailable'));
 assert.ok(reviewMbrManual({ ...disk, mbrLsec: 4096 }, s).errors.includes('install.manual.mbr.unavailable'));
 assert.ok(reviewMbrManual({ ...disk, mbrTag: '' }, s).errors.includes('install.manual.mbr.unavailable'));
