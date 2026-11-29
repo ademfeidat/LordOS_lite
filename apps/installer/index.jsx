@@ -33,7 +33,7 @@ export function Icon({ size: s }) {
 // Wizard state: it survives the UI remounting when the language changes.
 const wiz = createStore({
   step: 0, lang: '', region: '', zone: '', kb: null, disk: null, mode: 'erase', confirmDisk: '', confirmBox: false, confirmFree: false, swap: 2048,
-  manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual(), confirmMbrReplace: false, mbrPreflight: null, mbrPreflightBusy: false,
+  manual: emptyManual(), confirmManual: false, mbrManual: emptyMbrManual(), confirmMbrReplace: false, mbrPreflight: null, mbrPreflightError: null, mbrPreflightBusy: false,
   fullname: '', user: '', userEdited: false, host: '', hostEdited: false, pass: '', pass2: '',
   progress: null, log: [], error: null, done: false,
 });
@@ -317,6 +317,9 @@ function MbrManualPanel() {
         <Text style={{ fontSize: 12, color: '#30d158' }}>
           Read-only preflight passed. {s.mbrPreflight.mountActions?.length || 0} mount actions planned; GRUB backup span: {s.mbrPreflight.grub?.backupSectors || 0} sectors.
         </Text>
+      )}
+      {s.mbrPreflightError && (
+        <Text style={{ fontSize: 12, color: '#ff453a' }}>{s.mbrPreflightError}</Text>
       )}
       <Text style={{ fontSize: 12, color: '#ff9f0a', fontWeight: 600 }}>
         PROTECTED: preflight only. Formatting, mounting, GRUB installation and disk writes remain disabled.
@@ -608,13 +611,13 @@ function runMbrPreflight() {
     homeFormat: !!s.mbrManual.homeFormat, swap: 0,
     mbrReplaceConfirmed: true,
   };
-  set({ mbrPreflightBusy: true, mbrPreflight: null });
+  set({ mbrPreflightBusy: true, mbrPreflight: null, mbrPreflightError: null });
   admin.run('install-mbr-preflight', JSON.stringify(job), (line) => {
     if (line && line[0] === '{') {
       try { set({ mbrPreflight: JSON.parse(line) }); } catch (_) {}
     }
   }).catch((e) => {
-    set({ error: e.message, mbrPreflight: null });
+    set({ mbrPreflightError: e.message, mbrPreflight: null });
   }).finally(() => set({ mbrPreflightBusy: false }));
 }
 
