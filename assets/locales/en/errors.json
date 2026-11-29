@@ -889,5 +889,6 @@
   "pkg.multiarchConflict": "{name} can't be installed for 64 and 32 bits at the same time",
   "pkg.foreignArchUnsupported": "32-bit packages can only be enabled on a 64-bit PC (amd64); this system is {arch}",
   "pkg.foreignArchFailed": "32-bit ({arch}) packages could not be enabled (dpkg exited with code {code})",
-  "webapps.developerOff": "Developer mode is off in Settings → Web Apps"
+  "webapps.developerOff": "Developer mode is off in Settings → Web Apps",
+  "install.manual.mbr.grubProvenance": "The installed BIOS GRUB binaries do not match the audited version and write-set; no disk changes were made."
 }
