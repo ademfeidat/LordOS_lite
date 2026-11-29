@@ -220,6 +220,7 @@ int main(void) {
 
     /* Failure syncing the containing directory is explicitly uncertain. The
      * operation being journaled must not run, even if the file is readable. */
+    fill_record(&r); /* initial durable record must be sequence 3 */
     fsync_calls=0; fail_fsync_at=2;
     CHECK(mjtj_write_at(dfd,&lock,"dir-sync.txn",&r,0)==MJTJ_UNCERTAIN);
     fail_fsync_at=0;
