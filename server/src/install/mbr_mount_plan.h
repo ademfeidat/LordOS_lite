@@ -30,7 +30,7 @@ typedef struct {
     MpAction actions[MP_MAX_ACTIONS];
     unsigned fstab_count;
     char fstab[4][MP_FSTAB_MAX];
-} MpPlan;
+} MbrMountPlan;
 
 /* Build an inspectable plan from a validated MBR snapshot and selection.
  * preserved_home_uuid is required only when preserving /home; it must be a
@@ -39,6 +39,6 @@ typedef struct {
 int mp_build(const DiskSnapshot *disk, const MmPlan *selection,
              int bios_booted, int disk_busy,
              const char *preserved_home_fstype,
-             const char *preserved_home_uuid, MpPlan *out);
+             const char *preserved_home_uuid, MbrMountPlan *out);
 
 #endif
