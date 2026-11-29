@@ -647,9 +647,16 @@ void install_act_mbr_preflight(const AdminReq *r, const char *arg, size_t len) {
         }
     }
 
+    struct stat firmware_st;
+    int bios_booted = stat("/sys/firmware", &firmware_st) == 0 &&
+                      access("/sys/firmware/efi", F_OK) != 0;
+    if (!bios_booted) {
+        close(fd); admin_err("install.manual.mbr.needBios", NULL); return;
+    }
+
     MipPlan plan;
     const char *why = mbr_install_plan_build_block_fd(
-        fd, &identity, input.mbr_tag, 1, &selection, fstype,
+        fd, &identity, input.mbr_tag, bios_booted, &selection, fstype,
         home_uuid[0] ? home_uuid : NULL, (uint64_t)core_st.st_size,
         58880u, input.mbr_replace_confirmed, &plan);
     close(fd);
