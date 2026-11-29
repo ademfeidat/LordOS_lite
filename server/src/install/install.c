@@ -48,6 +48,8 @@
 #include "manualpart.h"
 #include "mbr_disk.h"
 #include "mbr_busy.h"
+#include "mbr_install_plan.h"
+#include "mbr_device_identity.h"
 #include "disk_snapshot.h"
 #include "../users/homedirs.h"
 #include "../hw/tabletpower.h"
@@ -410,7 +412,7 @@ typedef struct { char mode[16], disk[32], user[33], fullname[128], password[257]
                  char password_hash[256], ssh_key[1024]; int autologin, has_extra;
                  /* mode manual (manual.c): partitions to delete and create, the roles of existing ones */
                  char del[MP_LIST_MAX + 1], create[MP_LIST_MAX + 1], table_tag[64];
-                 long root_part, home_part, swap_part, esp_part; int root_format, root_format_seen, home_format, esp_format; char mbr_tag[64]; } Plan;
+                 long root_part, home_part, swap_part, esp_part; int root_format, root_format_seen, home_format, esp_format, mbr_replace_confirmed; char mbr_tag[64]; } Plan;
 
 static int unattended;
 void install_set_unattended(int on) { unattended = on; }
@@ -536,12 +538,14 @@ static int parse_plan(const char *s, Plan *pl) {
             if (!strcmp(key, "homeFormat")) pl->home_format = 1;
             if (!strcmp(key, "rootFormat")) { pl->root_format = 1; pl->root_format_seen = 1; }
             if (!strcmp(key, "espFormat")) pl->esp_format = 1;
+            if (!strcmp(key, "mbrReplaceConfirmed")) pl->mbr_replace_confirmed = 1;
             p += 4;
         } else if (!strncmp(p, "false", 5)) {
             if (!strcmp(key, "autologin")) { pl->has_extra = 1; pl->autologin = 0; }
             if (!strcmp(key, "homeFormat")) pl->home_format = 0;
             if (!strcmp(key, "rootFormat")) { pl->root_format = 0; pl->root_format_seen = 1; }
             if (!strcmp(key, "espFormat")) pl->esp_format = 0;
+            if (!strcmp(key, "mbrReplaceConfirmed")) pl->mbr_replace_confirmed = 0;
             p += 5;
         } else if (!strncmp(p, "null", 4)) {
             if (!strcmp(key, "autologin")) { pl->has_extra = 1; pl->autologin = 0; }
@@ -555,6 +559,132 @@ static int parse_plan(const char *s, Plan *pl) {
     /* the unattended fields come only from lord-autoinstall; the interface can't send them */
     if (pl->has_extra && !unattended) return -1;
     return ok ? 0 : -1;
+}
+
+
+/* Read-only MBR planning endpoint. It deliberately cannot authorize install-run:
+ * every input is revalidated against the opened whole-disk block device, and the
+ * exact shipped GRUB provenance verifier must pass before the dry-run planner runs. */
+static int mbr_blkid_value(const char *device, const char *field,
+                           char *out, size_t cap) {
+    const char *const argv[] = { "/usr/sbin/blkid", "-o", "value", "-s", field, device, NULL };
+    if (!out || cap < 2 || admin_run_capture(argv, out, cap) != 0) return -1;
+    out[strcspn(out, "\r\n")] = 0;
+    return out[0] ? 0 : -1;
+}
+
+void install_act_mbr_preflight(const AdminReq *r, const char *arg, size_t len) {
+    (void)r;
+    if (!is_live()) { admin_err("install.liveOnly", NULL); return; }
+    if (!arg || !len || len > ADMIN_ARG_MAX || memchr(arg, 0, len)) {
+        admin_err("install.manual.mbr.badPlan", NULL); return;
+    }
+    char *json = strndup(arg, len);
+    if (!json) { admin_err("admin.noMemory", NULL); return; }
+    Plan input;
+    int parsed = parse_plan(json, &input);
+    free(json);
+    if (parsed || strcmp(input.mode, "manual-mbr") ||
+        !disk_name_ok(input.disk) || !input.mbr_tag[0]) {
+        admin_err("install.manual.mbr.badPlan", NULL); return;
+    }
+
+    MmPlan selection;
+    if (mm_plan_from_fields(input.root_part, input.home_part, input.swap_part,
+                            input.root_format, input.root_format_seen,
+                            input.home_format, input.swap, &selection)) {
+        admin_err("install.manual.mbr.badPlan", NULL); return;
+    }
+
+    Disk disks[32];
+    int count = list_disks(disks, 32), found = 0;
+    for (int i = 0; i < count; i++) {
+        if (!strcmp(disks[i].name, input.disk) && disks[i].size >= MIN_DISK) {
+            found = 1; break;
+        }
+    }
+    if (!found) { admin_err("install.diskNotListed", NULL); return; }
+
+    char disk_path[PATH_MAX];
+    int pn = snprintf(disk_path, sizeof disk_path, "/dev/%s", input.disk);
+    if (pn < 0 || (size_t)pn >= sizeof disk_path) {
+        admin_err("install.manual.mbr.badPlan", NULL); return;
+    }
+    int fd = open(disk_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) { admin_err("install.manual.mbr.deviceIdentity", NULL); return; }
+    MbrDeviceIdentity identity;
+    MdiResult identity_result = mbr_device_identity_probe_fd(fd, &identity);
+    if (identity_result != MDI_OK) {
+        close(fd); admin_err("install.manual.mbr.deviceIdentity", NULL); return;
+    }
+
+    /* Do not trust browser-supplied GRUB sizes or hashes. Verify the immutable
+     * manifest against the installed binaries, then use the audited write span. */
+    char verify_output[512] = "";
+    const char *const verify_argv[] = {
+        "/usr/libexec/lordos/check-grub-mbr-write-set", "--verify", NULL
+    };
+    if (admin_run_capture(verify_argv, verify_output, sizeof verify_output) != 0) {
+        close(fd); admin_err("install.manual.mbr.grubProvenance", NULL); return;
+    }
+    struct stat core_st;
+    if (stat("/usr/lib/grub/i386-pc/core.img", &core_st) ||
+        !S_ISREG(core_st.st_mode) || core_st.st_size <= 0) {
+        close(fd); admin_err("install.manual.mbr.grubProvenance", NULL); return;
+    }
+
+    char fs_storage[DS_MAX_PARTITIONS + 1][16] = {{0}};
+    const char *fstype[DS_MAX_PARTITIONS + 1] = {0};
+    for (unsigned i = 0; i <= DS_MAX_PARTITIONS; i++) fstype[i] = fs_storage[i];
+    char home_uuid[64] = "";
+    if (selection.home_part && !selection.home_format) {
+        char part[PATH_MAX];
+        part_path(input.disk, (int)selection.home_part, part, sizeof part);
+        if (mbr_blkid_value(part, "TYPE", fs_storage[selection.home_part],
+                            sizeof fs_storage[selection.home_part]) ||
+            mbr_blkid_value(part, "UUID", home_uuid, sizeof home_uuid)) {
+            close(fd); admin_err("install.manual.mbr.homeUnknownFs", NULL); return;
+        }
+    }
+
+    MipPlan plan;
+    const char *why = mbr_install_plan_build_block_fd(
+        fd, &identity, input.mbr_tag, 1, &selection, fstype,
+        home_uuid[0] ? home_uuid : NULL, (uint64_t)core_st.st_size,
+        58880u, input.mbr_replace_confirmed, &plan);
+    close(fd);
+    if (why) { admin_err(why, NULL); return; }
+
+    char *response = NULL;
+    size_t response_len = 0;
+    FILE *stream = open_memstream(&response, &response_len);
+    if (!stream) { admin_err("admin.noMemory", NULL); return; }
+    fprintf(stream, "{\"disk\":"); json_str(stream, input.disk);
+    fprintf(stream, ",\"fingerprint\":"); json_str(stream, input.mbr_tag);
+    fprintf(stream, ",\"writesAuthorized\":false,\"rootPart\":%u,\"homePart\":%u,\"swapPart\":%u",
+            selection.root_part, selection.home_part, selection.swap_part);
+    fprintf(stream, ",\"grub\":{\"version\":\"2.12-9+deb13u2\",\"writeBytes\":58880,\"backupFirstLba\":%llu,\"backupSectors\":%llu}",
+            (unsigned long long)plan.grub.backup_first_lba,
+            (unsigned long long)plan.grub.backup_sector_count);
+    fprintf(stream, ",\"mountActions\":[");
+    for (unsigned i = 0; i < plan.mounts.action_count; i++) {
+        const MpAction *a = &plan.mounts.actions[i];
+        fprintf(stream, "%s{\"kind\":%d,\"partition\":%u,\"sizeMiB\":%u,\"target\":",
+                i ? "," : "", (int)a->kind, a->partition, a->size_mib);
+        json_str(stream, a->target);
+        fprintf(stream, ",\"filesystem\":"); json_str(stream, a->filesystem);
+        fputc('}', stream);
+    }
+    fprintf(stream, "],\"fstab\":[");
+    for (unsigned i = 0; i < plan.mounts.fstab_count; i++) {
+        if (i) fputc(',', stream);
+        json_str(stream, plan.mounts.fstab[i]);
+    }
+    fprintf(stream, "]}");
+    fclose(stream);
+    admin_say("LOG", "%s", response ? response : "{}");
+    free(response);
+    admin_ok("install.manual.mbr.preflightOk", NULL);
 }
 
 static int re_user(const char *s) {
