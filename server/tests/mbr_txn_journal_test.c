@@ -61,6 +61,20 @@ int main(void) {
     CHECK(chmod(insecure_path,0700)==0);
     CHECK(rmdir(insecure_path)==0);
 
+    /* Reads are also restricted to trusted storage; never accept a journal
+     * from a shared directory merely because its record checksum is valid. */
+    CHECK(mkdir(insecure_path,0700)==0);
+    int shared_fd=open(insecure_path,O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+    CHECK(shared_fd>=0);
+    if(shared_fd>=0) {
+        CHECK(chmod(insecure_path,0777)==0);
+        MjtJournalRecord ignored;
+        CHECK(mjtj_read_at(shared_fd,"missing.txn",&ignored)==MJTJ_INVALID);
+        close(shared_fd);
+        CHECK(chmod(insecure_path,0700)==0);
+    }
+    CHECK(rmdir(insecure_path)==0);
+
     MjtJournalLock lock={-1,0,0,0}, contender={-1,0,0,0};
     CHECK(mjtj_lock_at(dfd,"install.txn.lock",&lock)==MJTJ_OK);
     CHECK(mjtj_lock_at(dfd,"install.txn.lock",&contender)==MJTJ_BUSY);
@@ -75,6 +89,11 @@ int main(void) {
     CHECK(!strcmp(got.backup_sha256,r.backup_sha256));
     CHECK(got.grub_write_set_bytes==58880);
     CHECK(!strcmp(got.grub_manifest_sha256,r.grub_manifest_sha256));
+    /* A valid checksum is insufficient if journal permissions are weakened. */
+    CHECK(fchmodat(dfd,"install.txn",0644,0)==0);
+    CHECK(mjtj_read_at(dfd,"install.txn",&got)==MJTJ_CORRUPT);
+    CHECK(fchmodat(dfd,"install.txn",0600,0)==0);
+    CHECK(mjtj_read_at(dfd,"install.txn",&got)==MJTJ_OK);
     MjtJournalRecord bad_target=r;
     bad_target.root_part=0;
     CHECK(mjtj_write_at(dfd,&lock,"invalid-target.txn",&bad_target,0)==MJTJ_INVALID);
