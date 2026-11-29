@@ -332,7 +332,7 @@ static int plan_equal(const MjtPlan *a,const MjtPlan *b) {
         a->failure_seen==b->failure_seen;
 }
 static int one_valid_transition(const MjtPlan *old,const MjtPlan *next) {
-    for(int ev=MJT_EV_PREFLIGHT_OK;ev<=MJT_EV_RESTORE_VERIFIED;ev++) {
+    for(int ev=MJT_EV_PREFLIGHT_OK;ev<=MJT_EV_FILESYSTEMS_INSPECTED;ev++) {
         MjtPlan candidate=*old;
         if(mjt_apply(&candidate,(MjtEvent)ev)==MJT_OK && plan_equal(&candidate,next))
             return 1;
@@ -388,4 +388,18 @@ MjtJournalResult mjtj_write_at(int dir_fd,const MjtJournalLock *lock,
     }
     if(fsync(dir_fd)) return MJTJ_UNCERTAIN;
     return MJTJ_OK;
+}
+
+
+MjtJournalResult mjtj_apply_event_at(int dir_fd,const MjtJournalLock *lock,
+                                    const char *name,MjtJournalRecord *record,
+                                    MjtEvent event) {
+    if(!record || record->plan.sequence==UINT64_MAX) return MJTJ_INVALID;
+    MjtJournalRecord next=*record;
+    uint64_t expected=record->plan.sequence;
+    MjtResult applied=mjt_apply(&next.plan,event);
+    if(applied!=MJT_OK) return MJTJ_STALE;
+    MjtJournalResult written=mjtj_write_at(dir_fd,lock,name,&next,expected);
+    if(written==MJTJ_OK) *record=next;
+    return written;
 }
