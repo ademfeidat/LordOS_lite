@@ -76,3 +76,8 @@ The transaction planner was also tightened at failure boundaries:
 - A fully verified GRUB write with all mounts removed is classified as commit-ready, not as a partial GRUB write requiring rollback.
 
 These are source and test changes only. They have **not** been compiled or executed in this environment, and they do not constitute the privileged transaction coordinator. The production manual-MBR write path remains disabled.
+
+
+The MBR dry-run mount-plan type was renamed from the generic `MpPlan` to `MbrMountPlan`. This removes a compile-time collision with the existing LordOS manual-partitioning `MpPlan` and restores the installer-plan integration test build.
+
+**CI evidence:** GitHub Actions run [46212320650](https://github.com/ademfeidat/LordOS_lite/actions/runs/46212320650) completed successfully on commit `631eee9d680bee1675f23a6a5f10375b99d27b6f` (2026-11-29). This includes the MBR parser, preflight, backup/restore, transaction planner, transaction journal, device-identity, and installer-plan integration test steps. It does not test a real disk write or establish production transaction-coordinator integration.
