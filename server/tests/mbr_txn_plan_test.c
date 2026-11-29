@@ -74,8 +74,10 @@ static void test_failure_boundaries(void) {
     advance_to_journal(&p);
     CHECK(mjt_apply(&p, MJT_EV_ROOT_FORMAT_BEGIN) == MJT_OK);
     CHECK(mjt_apply(&p, MJT_EV_FAILURE) == MJT_OK);
-    CHECK(p.state == MJT_ABORTED);
+    CHECK(p.state == MJT_RECOVERY_REQUIRED);
     CHECK(mjt_recovery_action(&p) == MJT_RECOVER_INSPECT_FILESYSTEMS);
+    CHECK(mjt_apply(&p, MJT_EV_FILESYSTEMS_INSPECTED) == MJT_OK);
+    CHECK(p.state == MJT_ABORTED && mjt_recovery_action(&p) == MJT_RECOVER_NONE);
 
     CHECK(mjt_init(&p, &q) == MJT_OK);
     advance_to_journal(&p);
@@ -100,6 +102,8 @@ static void test_failure_boundaries(void) {
     CHECK(p.state == MJT_RESTORED && p.mount_mask == 0);
     /* Restoring GRUB does not restore filesystems changed by mkfs/mkswap. */
     CHECK(mjt_recovery_action(&p) == MJT_RECOVER_INSPECT_FILESYSTEMS);
+    CHECK(mjt_apply(&p, MJT_EV_FILESYSTEMS_INSPECTED) == MJT_OK);
+    CHECK(p.state == MJT_ABORTED);
 }
 static void test_invalid_policy_and_mount_order(void) {
     MjtPlan p; MjtPolicy q = {0,0,0,0};
@@ -123,9 +127,10 @@ static void test_invalid_policy_and_mount_order(void) {
     CHECK(p.state == MJT_RECOVERY_REQUIRED);
     CHECK(mjt_recovery_action(&p) == MJT_RECOVER_CLEANUP_MOUNTS);
     CHECK(mjt_apply(&p, MJT_EV_ROOT_UNMOUNTED) == MJT_OK);
-    CHECK(mjt_apply(&p, MJT_EV_CLEANUP_VERIFIED) == MJT_OK);
-    CHECK(p.state == MJT_ABORTED);
+    CHECK(mjt_apply(&p, MJT_EV_CLEANUP_VERIFIED) == MJT_ORDER);
     CHECK(mjt_recovery_action(&p) == MJT_RECOVER_INSPECT_FILESYSTEMS);
+    CHECK(mjt_apply(&p, MJT_EV_FILESYSTEMS_INSPECTED) == MJT_OK);
+    CHECK(p.state == MJT_ABORTED && mjt_recovery_action(&p) == MJT_RECOVER_NONE);
 }
 int main(void) {
     test_full_commit();
