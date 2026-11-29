@@ -1,5 +1,6 @@
 #include "install/mbr_install_plan.h"
 #include "install/mbr_disk.h"
+#include "install/mbr_grub_manifest.h"
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -35,6 +36,16 @@ int main(void) {
     T(plan.disk.kind==DS_TABLE_MBR);
     T(plan.mounts.action_count==2 && plan.mounts.actions[0].kind==MP_FORMAT_ROOT_EXT4);
     T(plan.grub.writes_authorized==0 && plan.writes_authorized==0);
+    MgmManifest manifest={.logical_sector_size=512,.write_offset_bytes=0,.write_length_bytes=58880,.write_last_lba=114};
+    T(mbr_install_plan_build_manifest_fd(fd,sectors,512,tag,1,0,&selection,fs,NULL,
+                                         58880,&manifest,1,&plan)==NULL);
+    T(plan.grub.write_set_sector_count==115 && plan.writes_authorized==0);
+    manifest.logical_sector_size=4096;
+    T(!strcmp(mbr_install_plan_build_manifest_fd(fd,sectors,512,tag,1,0,&selection,fs,NULL,
+                                                  58880,&manifest,1,&plan),
+              "install.manual.mbr.grubManifest"));
+    manifest.logical_sector_size=512;
+
     /* A geometrically sufficient gap is still rejected if any byte in the
      * audited GRUB embedding interval already contains data. */
     int mut=open(path,O_RDWR|O_CLOEXEC); T(mut>=0);
