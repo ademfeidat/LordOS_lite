@@ -170,9 +170,13 @@ MjtResult mjt_apply(MjtPlan *p, MjtEvent ev) {
 
 MjtRecoveryAction mjt_recovery_action(const MjtPlan *p) {
     if (!p || p->state == MJT_EMPTY || p->state == MJT_PREFLIGHTED ||
-        p->state == MJT_BACKUP_DURABLE || p->state == MJT_COMMITTED)
+        p->state == MJT_BACKUP_DURABLE || p->state == MJT_COMMITTED ||
+        p->state == MJT_ABORTED)
         return MJT_RECOVER_NONE;
     if (p->mount_mask) return MJT_RECOVER_CLEANUP_MOUNTS;
+    /* A fully verified GRUB write with all mounts gone can be committed; it
+     * must not be mistaken for a partial write that needs rollback. */
+    if (p->state == MJT_GRUB_VERIFIED) return MJT_RECOVER_NONE;
     /* A verified GRUB restore repairs only the boot sectors. It cannot undo
      * mkfs/mkswap, so a transaction that began filesystem mutation still
      * requires an explicit filesystem inspection after the restore. */
