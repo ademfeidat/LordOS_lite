@@ -95,3 +95,14 @@ Tests now exercise:
 - A complete format-failure → filesystem-inspection recovery sequence persisted through the journal.
 
 **CI evidence:** GitHub Actions run [46212892177](https://github.com/ademfeidat/LordOS_lite/actions/runs/46212892177) completed successfully on `3457eaaa080770f6ae124cf93e99a6e3d70b9d2d`. Transaction planner and journal compile/run, device identity tests, and installer-plan integration tests all passed. This still does not mean a production coordinator exists or that disk mutation is enabled.
+
+
+## Manifest reader and manifest-driven planning (2026-11-29)
+
+Added `mbr_grub_manifest_parse_fd()` and the production-facing `mbr_grub_manifest_load_at()` reader. The latter opens a single filename relative to a caller-supplied trusted directory using `O_NOFOLLOW`, and requires a root-owned, single-link, regular file with mode 0644. Parsing is bounded and strict: exact ordered keys, fixed supported suite/architecture, validated version and SHA-256 syntax, 512-byte logical sectors, zero write offset, bounded write length, and a last-LBA value consistent with the rounded write interval. It computes the SHA-256 digest of the complete manifest.
+
+Added `mbr_install_plan_build_manifest_fd()`, which takes the write-set length from the parsed manifest object instead of accepting a UI-supplied byte count. This is still a read-only planning interface.
+
+**Important provenance boundary:** the C reader validates the manifest's ownership, structure and self-digest. It does not independently re-hash the installed GRUB binaries or module directory. The existing `tools/iso/check-grub-mbr-write-set.sh --verify` performs those artifact checks, but the privileged installer does not yet invoke a fixed, packaged verifier entry point. The future coordinator must fail closed unless that verifier has completed successfully in the current installation environment; the manifest alone must not be treated as proof that the installed binaries remain unchanged.
+
+**CI evidence:** GitHub Actions run [46213374188](https://github.com/ademfeidat/LordOS_lite/actions/runs/46213374188) completed successfully on commit `0faed8c02cc1d3c730d4e5cbfe245f9e60823d5a`. The run includes the new strict manifest parser test and manifest-driven install-plan test, plus the existing transaction journal, backup, planner, identity and install-plan tests. This does not enable disk writes or complete the transaction coordinator.
