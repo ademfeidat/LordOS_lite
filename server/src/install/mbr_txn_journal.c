@@ -239,7 +239,7 @@ MjtJournalResult mjtj_lock_at(int dir_fd,const char *name,MjtJournalLock *out) {
     if(dir_fd<0 || !out || !valid_name(name) || !trusted_journal_dir(dir_fd,&ds))
         return MJTJ_INVALID;
     out->fd=-1; out->dir_dev=0; out->dir_ino=0;
-    out->lock_dev=0; out->lock_ino=0; out->held=0;
+    out->lock_dev=0; out->lock_ino=0; out->lock_name[0]=0; out->held=0;
     int fd=openat(dir_fd,name,O_RDWR|O_CREAT|O_CLOEXEC|O_NOFOLLOW,0600);
     if(fd<0) return errno==ELOOP ? MJTJ_CORRUPT : MJTJ_IO;
     if(fstat(fd,&ls) || !S_ISREG(ls.st_mode) || ls.st_nlink!=1 ||
@@ -253,7 +253,8 @@ MjtJournalResult mjtj_lock_at(int dir_fd,const char *name,MjtJournalLock *out) {
         return (e==EWOULDBLOCK || e==EAGAIN) ? MJTJ_BUSY : MJTJ_IO;
     }
     out->fd=fd; out->dir_dev=(uint64_t)ds.st_dev; out->dir_ino=(uint64_t)ds.st_ino;
-    out->lock_dev=(uint64_t)ls.st_dev; out->lock_ino=(uint64_t)ls.st_ino; out->held=1;
+    out->lock_dev=(uint64_t)ls.st_dev; out->lock_ino=(uint64_t)ls.st_ino;
+    memcpy(out->lock_name,name,strlen(name)+1); out->held=1;
     return MJTJ_OK;
 }
 void mjtj_unlock(MjtJournalLock *lock) {
@@ -263,16 +264,20 @@ void mjtj_unlock(MjtJournalLock *lock) {
         (void)close(lock->fd);
     }
     lock->fd=-1; lock->dir_dev=0; lock->dir_ino=0;
-    lock->lock_dev=0; lock->lock_ino=0; lock->held=0;
+    lock->lock_dev=0; lock->lock_ino=0; lock->lock_name[0]=0; lock->held=0;
 }
 static int lock_valid(int dir_fd,const MjtJournalLock *lock) {
-    struct stat ds,ls;
-    if(!lock || !lock->held || lock->fd<0 || !trusted_journal_dir(dir_fd,&ds) ||
+    struct stat ds,ls,ns;
+    if(!lock || !lock->held || lock->fd<0 || !valid_name(lock->lock_name) ||
+       !trusted_journal_dir(dir_fd,&ds) ||
        (uint64_t)ds.st_dev!=lock->dir_dev ||
        (uint64_t)ds.st_ino!=lock->dir_ino || fstat(lock->fd,&ls) ||
        !S_ISREG(ls.st_mode) || ls.st_nlink!=1 || ls.st_uid!=geteuid() ||
        (ls.st_mode&0777)!=0600 || (uint64_t)ls.st_dev!=lock->lock_dev ||
-       (uint64_t)ls.st_ino!=lock->lock_ino)
+       (uint64_t)ls.st_ino!=lock->lock_ino ||
+       fstatat(dir_fd,lock->lock_name,&ns,AT_SYMLINK_NOFOLLOW) ||
+       !S_ISREG(ns.st_mode) || ns.st_nlink!=1 || ns.st_uid!=geteuid() ||
+       (ns.st_mode&0777)!=0600 || ns.st_dev!=ls.st_dev || ns.st_ino!=ls.st_ino)
         return 0;
     int rc;
     do { rc=flock(lock->fd,LOCK_EX|LOCK_NB); } while(rc<0 && errno==EINTR);
