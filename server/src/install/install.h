@@ -5,6 +5,7 @@
 #include "../admin.h"
 
 void install_act_disks(const AdminReq *r, const char *arg, size_t len);
+void install_act_mbr_preflight(const AdminReq *r, const char *arg, size_t len);
 void install_act_run(const AdminReq *r, const char *arg, size_t len);
 void install_act_account(const AdminReq *r, const char *arg, size_t len);
 void install_act_reboot(const AdminReq *r, const char *arg, size_t len);
